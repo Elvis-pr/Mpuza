@@ -4,6 +4,12 @@
   "buildCommand": "npm --prefix client run build",
   "outputDirectory": "client/dist",
   "framework": "vite",
+  "crons": [
+    {
+      "path": "/api/opportunities/sync",
+      "schedule": "*/15 * * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
@@ -15,4 +21,3 @@
     }
   ]
 }
-

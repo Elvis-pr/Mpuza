@@ -7,6 +7,22 @@ import { ResourceCard } from './ResourceCard';
  * Hand-picked resources the user can explore.
  */
 
+const AlertIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M10.3 3.7a2 2 0 0 1 3.4 0l8 13.8A2 2 0 0 1 20 20.5H4a2 2 0 0 1-1.7-3Z" />
+    <path d="M12 9v4" />
+    <path d="M12 16.8h.01" />
+  </svg>
+);
+
+const BookIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15H6.5A2.5 2.5 0 0 1 4 18.5Z" />
+    <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H15v18h2.5A2.5 2.5 0 0 0 20 18.5Z" />
+    <path d="M7 7h4M7 10h4M16.5 7H17M16.5 10H17" />
+  </svg>
+);
+
 export const ResourceSection: React.FC = () => {
   const [resources, setResources] = useState<{ id: string; name: string; category: string; url: string; icon?: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,8 +66,8 @@ export const ResourceSection: React.FC = () => {
       {error && (
         <div className="card" style={{ padding: 'var(--space-5)', textAlign: 'center' }}>
           <div className="empty-state">
-            <div className="empty-icon">⚠️</div>
-            <h3>{error}</h3>
+            <div className="empty-icon empty-icon-error"><AlertIcon /></div>
+            <h3>Resources unavailable</h3>
             <p>{error}</p>
           </div>
         </div>
@@ -60,7 +76,7 @@ export const ResourceSection: React.FC = () => {
       {!loading && !error && resources.length === 0 && (
         <div className="card" style={{ padding: 'var(--space-5)', textAlign: 'center' }}>
           <div className="empty-state">
-            <div className="empty-icon">📚</div>
+            <div className="empty-icon"><BookIcon /></div>
             <h3>No resources yet</h3>
             <p>Check back soon for more career resources.</p>
           </div>

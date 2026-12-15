@@ -30,8 +30,25 @@ CREATE TABLE IF NOT EXISTS opportunities (
   pay             text NOT NULL,
   deadline        timestamp with time zone,
   posted_at       timestamp with time zone DEFAULT NOW(),
-  created_at      timestamp with time zone DEFAULT NOW()
+  created_at      timestamp with time zone DEFAULT NOW(),
+  category        text,
+  tags            text[] DEFAULT '{}',
+  url             text,
+  source          text,
+  external        boolean DEFAULT false,
+  external_key    text
 );
+
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS category text;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS tags text[] DEFAULT '{}';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS url text;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS external boolean DEFAULT false;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS external_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_opportunities_external_key ON opportunities(external_key) WHERE external_key IS NOT NULL;
+ALTER TABLE opportunities ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "public opportunities all" ON opportunities;
+CREATE POLICY "public opportunities all" ON opportunities FOR ALL USING (true) WITH CHECK (true);
 
 CREATE INDEX IF NOT EXISTS idx_opportunities_id    ON opportunities(id);
 CREATE INDEX IF NOT EXISTS idx_opportunities_type  ON opportunities(type);
@@ -264,6 +281,19 @@ BEGIN
   END IF;
 EXCEPTION WHEN undefined_object THEN
   -- Publication not present on this project — realtime broadcast still works.
+  NULL;
+END $$;
+
+-- Deliver new/edited/deleted job-post rows to all open MPUZA clients
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'opportunities'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.opportunities;
+  END IF;
+EXCEPTION WHEN undefined_object THEN
   NULL;
 END $$;
 

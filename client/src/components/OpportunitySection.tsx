@@ -11,6 +11,7 @@ import { Toast } from './Toast';
 import { ApplyModal } from './ApplyModal';
 import { useAuth } from '../lib/auth';
 import { AuthModal } from './AuthModal';
+import { getConnectSupabase } from '../lib/connect';
 
 export interface OpportunitySectionProps { resources?: never; }
 const FILTER_LABEL: Record<'all'|'internship'|'fulltime', string> = { all: 'Open Opportunities', internship: 'Internships', fulltime: 'Full-Time' };
@@ -34,20 +35,61 @@ export const OpportunitySection: React.FC<OpportunitySectionProps> = () => {
   const [authOpen, setAuthOpen] = useState(false);
   const refreshApps = useCallback(async () => { try { const d = await listApplications(); if (d.success) setApps(d.applications||[]); } catch {} }, []);
   useEffect(() => { refreshApps(); }, [refreshApps, user]);
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      setLoading(true); setError(null);
-      try {
-        const region: JobRegion = filters.region === 'rwanda' ? 'rwanda' : 'all';
-        const data = await listOpportunities({ q: filters.q, type: filters.type, source, region });
-        if (!data.success) { setError(data.message||'Failed to load opportunities.'); return; }
-        if (active) { setGrouped(data.grouped); setTotal(data.total); setLive(data.live); }
-      } catch { if (active) setError('Something went wrong while loading.'); }
-      finally { if (active) setLoading(false); }
-    })();
-    return () => { active = false; };
+  const refreshJobs = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const region: JobRegion = filters.region === 'rwanda' ? 'rwanda' : 'all';
+      const data = await listOpportunities({ q: filters.q, type: filters.type, source, region });
+      if (!data.success) {
+        setError(data.message || 'Failed to load opportunities.');
+        return;
+      }
+      setGrouped(data.grouped);
+      setTotal(data.total);
+      setLive(data.live);
+    } catch {
+      setError('Something went wrong while loading.');
+    } finally {
+      setLoading(false);
+    }
   }, [filters.q, filters.type, filters.region, source]);
+
+  useEffect(() => {
+    void refreshJobs();
+  }, [refreshJobs]);
+
+  useEffect(() => {
+    let channel: { unsubscribe: () => Promise<unknown> } | null = null;
+    let disposed = false;
+
+    const connectRealtime = async () => {
+      const supabase = await getConnectSupabase();
+      if (!supabase || disposed) return;
+      channel = supabase
+        .channel('mpuza-opportunities')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'opportunities' }, () => {
+          void refreshJobs();
+        })
+        .subscribe();
+    };
+
+    void connectRealtime();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshJobs();
+    }, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshJobs();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (channel) void channel.unsubscribe();
+    };
+  }, [refreshJobs]);
   const appliedIds = React.useMemo(()=>new Set(apps.filter(a=>a.status!=='saved').map(a=>a.opportunity_id)),[apps]);
   const savedIds = React.useMemo(()=>new Set(apps.filter(a=>a.status==='saved').map(a=>a.opportunity_id)),[apps]);
   const handleFilter = useCallback((t:'all'|'internship'|'fulltime')=>{ setFilters(p=>({...p,type:t})); },[]);

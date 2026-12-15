@@ -185,9 +185,15 @@ async function getOpportunityById(id) {
 async function createOpportunity(opp) {
   if (isSupabaseConfigured) {
     try {
+      const now = new Date().toISOString();
+      const postedOpp = {
+        ...opp,
+        posted_at: opp.posted_at || now,
+        created_at: opp.created_at || now,
+      };
       const { data, error } = await supabase
         .from('opportunities')
-        .insert([{ ...opp }])
+        .insert([postedOpp])
         .select()
         .single();
       if (error) {
@@ -203,6 +209,69 @@ async function createOpportunity(opp) {
     const newOpp = { id: 'opp-' + Date.now(), ...opp, posted_at: new Date().toISOString() };
     data.opportunities.push(newOpp);
     return { success: true, opportunity: newOpp };
+  }
+}
+
+/**
+ * Persist live/feed jobs into the main opportunities table.
+ * `external_key` makes repeated syncs safe and triggers Realtime updates.
+ */
+async function syncExternalOpportunities(jobs = []) {
+  if (!isSupabaseConfigured) {
+    const data = loadData();
+    let added = 0;
+    for (const job of jobs) {
+      const externalKey = job.external_key || job.id;
+      const existing = data.opportunities.find((opp) =>
+        opp.external_key === externalKey || opp.url === job.url,
+      );
+      if (existing) {
+        Object.assign(existing, job, { external: true, external_key: externalKey });
+      } else {
+        data.opportunities.push({
+          ...job,
+          id: `live-${externalKey}`,
+          external: true,
+          external_key: externalKey,
+        });
+        added += 1;
+      }
+    }
+    return { success: true, total: jobs.length, added, persistent: false };
+  }
+
+  const rows = jobs.map((job) => ({
+    title: job.title,
+    company: job.company,
+    type: job.type,
+    location: job.location,
+    description: job.description,
+    requirements: job.requirements || [],
+    pay: job.pay || 'Not disclosed',
+    deadline: job.deadline || null,
+    posted_at: job.posted_at || new Date().toISOString(),
+    category: job.category || 'Other',
+    tags: job.tags || [],
+    url: job.url || null,
+    source: job.source || 'live',
+    external: true,
+    external_key: job.external_key || job.id,
+  }));
+
+  if (!rows.length) return { success: true, total: 0, added: 0, persistent: true };
+
+  try {
+    const { data, error } = await supabase
+      .from('opportunities')
+      .upsert(rows, { onConflict: 'external_key' })
+      .select('id');
+    if (error) {
+      console.error('Supabase external opportunity sync error:', error.message);
+      return { success: false, message: error.message, total: 0, added: 0 };
+    }
+    return { success: true, total: rows.length, added: data?.length || 0, persistent: true };
+  } catch (err) {
+    return { success: false, message: err.message, total: 0, added: 0 };
   }
 }
 
@@ -296,6 +365,7 @@ module.exports = {
   listOpportunities,
   getOpportunityById,
   createOpportunity,
+  syncExternalOpportunities,
   updateOpportunity,
   deleteOpportunity,
   listResources,

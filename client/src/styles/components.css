@@ -108,6 +108,7 @@
 .res-card { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-lg); border: 1px solid var(--color-border); background: var(--color-surface); transition: transform var(--duration-fast) var(--ease-out-expo), box-shadow var(--duration-fast) var(--ease-out-expo); text-decoration: none; color: var(--color-text); }
 .res-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 .res-card-icon { width: 48px; height: 48px; border-radius: var(--radius-md); background: var(--color-primary-100); color: var(--color-primary-600); display: flex; align-items: center; justify-content: center; font-size: var(--text-xl); flex-shrink: 0; }
+.res-card-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .res-card-body { flex: 1 1 auto; min-width: 0; }
 .res-card-name { font-weight: 700; font-size: var(--text-sm); }
 .res-card-category { font-size: var(--text-xs); color: var(--color-text-light); }
@@ -504,4 +505,3 @@
 @media (prefers-reduced-motion: reduce) {
   .connect-panel, .call-overlay, .call-card, .call-toast { animation: none; }
 }
-

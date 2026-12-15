@@ -18,6 +18,7 @@ const {
   listOpportunities,
   getOpportunityById,
   createOpportunity,
+  syncExternalOpportunities,
   updateOpportunity,
   deleteOpportunity,
   listResources,
@@ -57,6 +58,11 @@ router.get('/', async (req, res) => {
         const { getLiveJobs, filterLiveJobs } = require('../utils/jobs-feed');
         const { jobs, cached } = await getLiveJobs({ q: q || '' });
         liveItems = filterLiveJobs(jobs, { type, q });
+        // Persist external listings on the first visit and refresh them safely
+        // through external_key; Supabase Realtime then notifies open users.
+        void syncExternalOpportunities(jobs).catch((e) =>
+          console.warn('Background external job sync failed:', e.message),
+        );
         if (rwandaOnly) {
           // Remotive/Arbeitnow rarely list Rwanda roles — keep ones mentioning
           // Rwanda/Kigali/Remote-Africa, so the filter never returns zero live hits.
@@ -145,6 +151,29 @@ router.get('/match', async (req, res) => {
     });
   } catch (err) {
     console.error('❌ Match error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /api/opportunities/sync
+// Fetches supported external job boards and stores normalized jobs on MPUZA.
+// Vercel Cron calls this endpoint on a schedule.
+router.get('/sync', async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (secret) {
+    const auth = req.get('authorization') || '';
+    if (auth !== `Bearer ${secret}`) {
+      return res.status(401).json({ success: false, message: 'Unauthorized sync request' });
+    }
+  }
+
+  try {
+    const { getLiveJobs } = require('../utils/jobs-feed');
+    const { jobs } = await getLiveJobs();
+    const result = await syncExternalOpportunities(jobs);
+    res.json({ success: result.success, synced: result.total, added: result.added, ...result });
+  } catch (err) {
+    console.error('External opportunity sync error:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 });

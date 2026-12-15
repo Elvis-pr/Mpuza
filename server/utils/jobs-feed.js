@@ -2,7 +2,7 @@
  * MPUZA - Live Jobs Feed Aggregator (part 1: helpers + Remotive)
  * Free, no-key sources: Remotive + Arbeitnow. Normalized to MPUZA schema.
  */
-const CACHE_TTL_MS = 30 * 60 * 1000;
+const CACHE_TTL_MS = 60 * 1000;
 const cache = new Map();
 let fetchImpl = null;
 async function getFetch() {
