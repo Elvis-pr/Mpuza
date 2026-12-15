@@ -115,6 +115,7 @@ export const Navbar: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
         {user ? (
           <>
+            <a className="nav-link" href="/delete-account">Delete account</a>
             <span
               title={user.email}
               style={{

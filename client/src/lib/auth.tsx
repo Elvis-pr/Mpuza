@@ -12,9 +12,10 @@ interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ ok: boolean; message?: string }>;
-  register: (name: string, email: string, password: string) => Promise<{ ok: boolean; message?: string }>;
+  login: (email: string, password: string) => Promise<{ ok: boolean; message?: string; token?: string }>;
+  register: (name: string, email: string, password: string) => Promise<{ ok: boolean; message?: string; token?: string }>;
   logout: () => Promise<void>;
+  deleteAccount: (password: string, accountToken?: string) => Promise<{ ok: boolean; message?: string }>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -24,6 +25,7 @@ const AuthContext = createContext<AuthContextValue>({
   login: async () => ({ ok: false }),
   register: async () => ({ ok: false }),
   logout: async () => {},
+  deleteAccount: async () => ({ ok: false }),
 });
 
 const TOKEN_KEY = 'mpuza-auth-token';
@@ -79,7 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!data.success) return { ok: false as const, message: data.message || 'Login failed' };
       persist(data.user, data.token);
       setAuthUser(data.user);
-      return { ok: true as const };
+      return { ok: true as const, token: data.token };
     } catch {
       return { ok: false as const, message: 'Could not reach the server. Try again.' };
     }
@@ -94,7 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!data.success) return { ok: false as const, message: data.message || 'Registration failed' };
       persist(data.user, data.token);
       setAuthUser(data.user);
-      return { ok: true as const };
+      return { ok: true as const, token: data.token };
     } catch {
       return { ok: false as const, message: 'Could not reach the server. Try again.' };
     }
@@ -109,9 +111,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthUser(null);
   }, [token]);
 
+  const deleteAccount = useCallback(async (password: string, accountToken?: string) => {
+    try {
+      const res = await api('/delete-account', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accountToken || token || ''}` },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.success) return { ok: false as const, message: res.message || 'Account deletion failed' };
+      setUser(null);
+      setToken(null);
+      setAuthUser(null);
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem('mpuza-auth-user');
+        localStorage.removeItem('mpuza-profile-id');
+        localStorage.removeItem('mpuza-student-profile');
+        localStorage.removeItem('mpuza-applicant');
+      } catch {}
+      return { ok: true as const };
+    } catch {
+      return { ok: false as const, message: 'Could not reach the server. Try again.' };
+    }
+  }, [token]);
+
   const value = useMemo(
-    () => ({ user, token, loading, login, register, logout }),
-    [user, token, loading, login, register, logout]
+    () => ({ user, token, loading, login, register, logout, deleteAccount }),
+    [user, token, loading, login, register, logout, deleteAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

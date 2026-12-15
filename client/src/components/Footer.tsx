@@ -20,6 +20,7 @@ export const Footer: React.FC = () => {
           <li><a href="#home">Home</a></li>
           <li><a href="#opportunities">Opportunities</a></li>
           <li><a href="#career-hub">Career Hub</a></li>
+          <li><a href="/delete-account">Delete account</a></li>
         </ul>
 
         <p className="footer-copy">

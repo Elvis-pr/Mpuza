@@ -68,4 +68,14 @@ router.post('/logout', async (req, res) => {
   }
 });
 
+// DELETE /api/auth/delete-account — permanently remove the signed-in account.
+router.delete('/delete-account', async (req, res) => {
+  try {
+    await store.deleteAccount(bearer(req), req.body?.password);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.message || 'Account deletion failed' });
+  }
+});
+
 module.exports = router;

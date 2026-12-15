@@ -8,6 +8,7 @@ import { Splash } from './components/Splash';
 import { ConnectPanel } from './components/ConnectPanel';
 import { CallOverlay } from './components/CallOverlay';
 import { ProfilePage } from './components/ProfilePage';
+import { DeleteAccountPage } from './components/DeleteAccountPage';
 import { AuthProvider } from './lib/auth';
 
 // Simple SPA routing for profile pages
@@ -42,6 +43,18 @@ function Router() {
         </div>
         <ConnectPanel />
         <CallOverlay />
+      </>
+    );
+  }
+
+  if (path === '/delete-account') {
+    return (
+      <>
+        <div className="app">
+          <Navbar />
+          <DeleteAccountPage />
+          <Footer />
+        </div>
       </>
     );
   }

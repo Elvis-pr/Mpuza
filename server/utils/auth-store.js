@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { createClient } = require('@supabase/supabase-js');
 
 const FILE = path.join(__dirname, '..', 'data', 'users.json');
 
@@ -219,4 +220,91 @@ async function revokeToken(token) {
   saveDb(db);
 }
 
-module.exports = { createUser, verifyCredentials, getUserByToken, revokeToken, publicUser, useSupabase };
+async function deleteAccount(token, password) {
+  const user = await getUserByToken(token);
+  if (!user) throw Object.assign(new Error('Not logged in'), { status: 401 });
+  if (typeof password !== 'string' || !password) {
+    throw Object.assign(new Error('Password is required to delete your account'), { status: 400 });
+  }
+
+  const sb = getSupabase();
+  if (sb) {
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!serviceKey) {
+      throw Object.assign(new Error('Account deletion is temporarily unavailable. Please contact support.'), { status: 503 });
+    }
+
+    const admin = createClient(process.env.SUPABASE_URL, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: account, error: accountError } = await admin
+      .from('users')
+      .select('*')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (accountError) throw accountError;
+    if (!account || !passwordMatches(account, password)) {
+      throw Object.assign(new Error('Incorrect password'), { status: 401 });
+    }
+
+    const { data: applications, error: applicationsError } = await admin
+      .from('applications')
+      .select('cv_path')
+      .eq('profile_id', user.id);
+    if (applicationsError) throw applicationsError;
+
+    const mediaPaths = (applications || []).map((application) => application.cv_path).filter(Boolean);
+    const { data: chatFiles, error: chatFilesError } = await admin.storage
+      .from('application-docs')
+      .list(`chat/${user.id}`, { limit: 1000 });
+    if (chatFilesError) throw chatFilesError;
+    mediaPaths.push(...(chatFiles || []).filter((file) => file.name).map((file) => `chat/${user.id}/${file.name}`));
+
+    if (mediaPaths.length) {
+      const { error } = await admin.storage.from('application-docs').remove(mediaPaths);
+      if (error) throw error;
+    }
+
+    const { error: messagesError } = await admin
+      .from('messages')
+      .delete()
+      .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`);
+    if (messagesError && messagesError.code !== '42P01') throw messagesError;
+
+    const { error: applicationsDeleteError } = await admin
+      .from('applications')
+      .delete()
+      .eq('profile_id', user.id);
+    if (applicationsDeleteError) throw applicationsDeleteError;
+
+    const { error: profilesError } = await admin
+      .from('profiles')
+      .delete()
+      .eq('user_id', user.id);
+    if (profilesError && profilesError.code !== '42P01') throw profilesError;
+
+    const { error: userError } = await admin.from('users').delete().eq('id', user.id);
+    if (userError) throw userError;
+    return;
+  }
+
+  const db = loadDb();
+  db.users = db.users.filter((entry) => entry.id !== user.id);
+  for (const [storedToken, entry] of Object.entries(db.tokens)) {
+    if (entry.userId === user.id) delete db.tokens[storedToken];
+  }
+  saveDb(db);
+
+  const trackingFile = path.join(__dirname, '..', 'data', 'tracking.json');
+  try {
+    const tracking = JSON.parse(fs.readFileSync(trackingFile, 'utf8'));
+    tracking.applications = (tracking.applications || []).filter((application) => application.profile_id !== user.id);
+    fs.writeFileSync(trackingFile, JSON.stringify(tracking, null, 2));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  fs.rmSync(path.join(__dirname, '..', 'data', 'uploads', user.id), { recursive: true, force: true });
+}
+
+module.exports = { createUser, verifyCredentials, getUserByToken, revokeToken, deleteAccount, publicUser, useSupabase };
