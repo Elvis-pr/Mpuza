@@ -65,6 +65,25 @@ npm run dev --prefix client   # Vite dev server
 Key API routes: `/api/opportunities`, `/api/auth`, `/api/applications`,
 `/api/connect` (config, users, messages, unread, media).
 
+## Store release prerequisites
+
+- The native app uses `VITE_API_BASE` at build time. `npm run build:app` defaults
+  to `https://client-lyart-iota-19.vercel.app/api`; set `VITE_API_BASE` to the
+  final public API origin plus `/api` when using a custom domain.
+- The production website and API at `https://client-lyart-iota-19.vercel.app`
+  are publicly reachable. Confirm this remains true after future deployments;
+  store reviewers and installed apps must not need to sign in to Vercel.
+- Configure production Supabase tables and the server-only
+  `SUPABASE_SERVICE_ROLE_KEY` before testing account deletion. Never put that
+  key in client build variables.
+- Connect's report action opens the configured support email. Member blocking
+  is currently stored on the device only; it is not synchronized or enforced by
+  the server, so server-side moderation and block enforcement remain a launch
+  requirement for a multi-device release.
+- Build and validate Android on a machine with the Android SDK, then sign the
+  release App Bundle with the Play upload key. Build/sign iOS with Xcode and an
+  Apple distribution profile. Keep signing credentials outside the repository.
+
 ## License
 
 ISC

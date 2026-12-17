@@ -7,10 +7,10 @@ import { Capacitor } from '@capacitor/core';
  *  - Native app (Android/iOS via Capacitor): the shell loads from capacitor://localhost,
  *    so '/api' would go nowhere. Point at the deployed Vercel backend instead.
  *    Set VITE_API_BASE at app-build time (npm run build:app), e.g.
- *    VITE_API_BASE=https://mpuza.vercel.app/api
+ *    VITE_API_BASE=https://your-public-api-host/api
  */
 export const API_BASE = Capacitor.isNativePlatform()
-  ? (import.meta.env.VITE_API_BASE ?? 'https://mpuza.vercel.app/api')
+  ? (import.meta.env.VITE_API_BASE ?? 'https://client-lyart-iota-19.vercel.app/api')
   : '/api';
 const API = API_BASE;
 const TOKEN_KEY = 'mpuza-auth-token';
@@ -172,4 +172,3 @@ export async function deleteApplication(id: string) {
 }
 
 export function getProfileId() { return currentProfileId(); }
-

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { onLive, broadcastCall, joinLive } from '../lib/connect';
+import { isBlockedMember } from '../lib/safety';
 
 /**
  * CallOverlay — real-time 1:1 audio / video calls (pure WebRTC, no server
@@ -109,6 +110,7 @@ export const CallOverlay: React.FC = () => {
       if (payload.event !== 'call') return;
       const sig = payload as unknown as Signal;
       if (!sig || sig.from === user.id) return;
+      if (sig.from && isBlockedMember(sig.from)) return;
       const active = callRef.current;
 
       try {
@@ -273,6 +275,15 @@ export const CallOverlay: React.FC = () => {
     teardown();
   }, [teardown, user?.id]);
 
+  useEffect(() => {
+    const onPeerBlocked = (event: Event) => {
+      const peerId = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (peerId && callRef.current?.peerId === peerId) hangUp();
+    };
+    window.addEventListener('mpuza:peer-blocked', onPeerBlocked);
+    return () => window.removeEventListener('mpuza:peer-blocked', onPeerBlocked);
+  }, [hangUp]);
+
   const toggleMute = useCallback(() => {
     const next = !muted;
     localStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !next; });
@@ -382,4 +393,3 @@ export const CallOverlay: React.FC = () => {
     </div>
   );
 };
-

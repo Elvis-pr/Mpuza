@@ -8,7 +8,7 @@
     "dev": "node server/index.js",
     "build": "npm --prefix client run build",
     "vercel-build": "npm --prefix client run build",
-    "build:app": "cd client && VITE_API_BASE=${VITE_API_BASE:-https://mpuza.vercel.app/api} npm run build",
+    "build:app": "cd client && VITE_API_BASE=${VITE_API_BASE:-https://client-lyart-iota-19.vercel.app/api} npm run build",
     "app:sync": "npm run build:app && npx cap sync",
     "app:android": "npm run app:sync && npx cap open android",
     "app:ios": "npm run app:sync && npx cap open ios",

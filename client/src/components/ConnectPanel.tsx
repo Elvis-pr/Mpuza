@@ -21,6 +21,13 @@ import {
   startRecording,
   uploadNote,
 } from '../lib/connect';
+import {
+  blockMember,
+  getBlockedMemberIds,
+  isBlockedMember,
+  onBlockedMembersChange,
+  unblockMember,
+} from '../lib/safety';
 
 /**
  * ConnectPanel — the messenger hub: member directory + real-time 1:1 chat
@@ -60,6 +67,7 @@ export const ConnectPanel: React.FC = () => {
   const [peer, setPeer] = useState<Member | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [unread, setUnread] = useState<Record<string, number>>({});
+  const [blockedMembers, setBlockedMembers] = useState<string[]>(getBlockedMemberIds);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,6 +100,8 @@ export const ConnectPanel: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => onBlockedMembersChange(setBlockedMembers), []);
+
   // ---- publish unread totals for the navbar badge ---------------------
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('mpuza:unread', { detail: { total: totalUnread, counts: unread } }));
@@ -109,6 +119,7 @@ export const ConnectPanel: React.FC = () => {
         const msg = payload as unknown as ChatMessage;
         if (!msg?.id || msg.sender_id === user.id) return; // ignore own echo
         if (msg.recipient_id !== user.id) return;
+        if (isBlockedMember(msg.sender_id)) return;
         setUnread((u) => ({ ...u, [msg.sender_id]: (u[msg.sender_id] || 0) + 1 }));
         if (msg.sender_id === peerRef.current?.id) {
           setMessages((prev) => mergeMessages(prev, [msg]));
@@ -130,6 +141,11 @@ export const ConnectPanel: React.FC = () => {
   const peerRef = useRef<Member | null>(null);
   const offRef = useRef<Array<() => void> | null>(null);
   useEffect(() => { peerRef.current = peer; }, [peer]);
+  useEffect(() => {
+    if (!peer || !blockedMembers.includes(peer.id)) return;
+    setPeer(null);
+    setMessages([]);
+  }, [peer, blockedMembers]);
 
   // ---- members + unread polling ---------------------------------------
   useEffect(() => {
@@ -140,7 +156,12 @@ export const ConnectPanel: React.FC = () => {
         const [users, counts] = await Promise.all([listMembers('', user.id), fetchUnread(user.id)]);
         if (!alive) return;
         setMembers(users);
-        setUnread((prev) => ({ ...counts, ...prev }));
+        const blocked = new Set(getBlockedMemberIds());
+        const visibleCounts = Object.fromEntries(Object.entries(counts).filter(([id]) => !blocked.has(id)));
+        setUnread((prev) => ({
+          ...visibleCounts,
+          ...Object.fromEntries(Object.entries(prev).filter(([id]) => !blocked.has(id))),
+        }));
       } catch { /* offline */ }
     };
     load();
@@ -189,6 +210,11 @@ export const ConnectPanel: React.FC = () => {
   const sendText = useCallback(async () => {
     const body = draft.trim();
     if (!body || !user || !peer || busy) return;
+    if (isBlockedMember(peer.id)) {
+      setPeer(null);
+      setMessages([]);
+      return;
+    }
     setBusy(true);
     setDraft('');
     try {
@@ -210,6 +236,11 @@ export const ConnectPanel: React.FC = () => {
 
   const sendPending = useCallback(async () => {
     if (!pending || !user || !peer || busy) return;
+    if (isBlockedMember(peer.id)) {
+      setPeer(null);
+      setMessages([]);
+      return;
+    }
     setBusy(true);
     try {
       const path = await uploadNote(pending.blob, user.id, pending.mime);
@@ -293,17 +324,51 @@ export const ConnectPanel: React.FC = () => {
 
 
   const startCall = (kind: 'video' | 'audio') => {
-    if (!peer) return;
+    if (!peer || isBlockedMember(peer.id)) return;
     window.dispatchEvent(new CustomEvent('mpuza:call-start', { detail: { peer, kind } }));
+  };
+
+  const handleBlockPeer = () => {
+    if (!peer || !window.confirm(`Block ${peer.name}? They will be hidden from your MPUZA Connect list on this device.`)) return;
+    try {
+      blockMember(peer.id);
+      window.dispatchEvent(new CustomEvent('mpuza:peer-blocked', { detail: { id: peer.id } }));
+      setPeer(null);
+      setMessages([]);
+      setUnread((current) => {
+        const next = { ...current };
+        delete next[peer.id];
+        return next;
+      });
+      showNotice(`${peer.name} is blocked on this device.`);
+    } catch {
+      showNotice('Could not save this block on your device. Check your browser storage settings.');
+    }
+  };
+
+  const handleUnblockMember = (member: Member) => {
+    try {
+      unblockMember(member.id);
+      showNotice(`${member.name} was unblocked.`);
+    } catch {
+      showNotice('Could not update your blocked-member list. Check your browser storage settings.');
+    }
   };
 
   const filteredMembers = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) => m.name?.toLowerCase().includes(q) || m.email?.toLowerCase().includes(q),
+    return members.filter((m) =>
+      !blockedMembers.includes(m.id) &&
+      (!q || m.name?.toLowerCase().includes(q) || m.email?.toLowerCase().includes(q)),
     );
-  }, [members, query]);
+  }, [members, query, blockedMembers]);
+  const blockedMemberProfiles = useMemo(
+    () => members.filter((member) => blockedMembers.includes(member.id)),
+    [members, blockedMembers],
+  );
+  const reportHref = peer
+    ? `mailto:rutagengwamercielvis@gmail.com?subject=${encodeURIComponent('MPUZA safety report')}&body=${encodeURIComponent(`Member: ${peer.name}\nProfile ID: ${peer.id}\n\nPlease describe the concern and include relevant dates. Attach screenshots only if you are comfortable sharing them.`)}`
+    : undefined;
 
   return (
     <>
@@ -336,6 +401,13 @@ export const ConnectPanel: React.FC = () => {
                   </div>
                 </div>
                 <div className="connect-actions">
+                  <a
+                    className="connect-action"
+                    href={reportHref}
+                    title="Report this member"
+                    aria-label={`Report ${peer.name}`}
+                  >⚑</a>
+                  <button type="button" className="connect-action" title="Block this member" aria-label={`Block ${peer.name}`} onClick={handleBlockPeer}>⊘</button>
                   <button type="button" className="connect-action" title="Audio call" onClick={() => startCall('audio')}>📞</button>
                   <button type="button" className="connect-action" title="Video call" onClick={() => startCall('video')}>📹</button>
                 </div>
@@ -364,6 +436,7 @@ export const ConnectPanel: React.FC = () => {
             </div>
           ) : !peer ? (
             <div className="connect-body">
+              {notice && <div className="connect-notice" role="status">{notice}</div>}
               <input
                 className="connect-search"
                 placeholder="Search members…"
@@ -372,9 +445,22 @@ export const ConnectPanel: React.FC = () => {
                 aria-label="Search members"
               />
               <div className="connect-list">
+                {blockedMemberProfiles.length > 0 && (
+                  <details className="blocked-members">
+                    <summary>Blocked on this device ({blockedMemberProfiles.length})</summary>
+                    {blockedMemberProfiles.map((member) => (
+                      <div className="blocked-member" key={member.id}>
+                        <span>{member.name}</span>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleUnblockMember(member)}>
+                          Unblock
+                        </button>
+                      </div>
+                    ))}
+                  </details>
+                )}
                 {filteredMembers.length === 0 && (
                   <div className="connect-empty small">
-                    <p>No other members yet — be the first to say hi once friends join.</p>
+                    <p>{blockedMemberProfiles.length ? 'No other unblocked members match your search.' : 'No other members yet — be the first to say hi once friends join.'}</p>
                   </div>
                 )}
                 {filteredMembers.map((m) => (
@@ -531,4 +617,3 @@ export const ConnectPanel: React.FC = () => {
     </>
   );
 };
-

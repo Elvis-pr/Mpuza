@@ -128,6 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem('mpuza-profile-id');
         localStorage.removeItem('mpuza-student-profile');
         localStorage.removeItem('mpuza-applicant');
+        localStorage.removeItem('mpuza-blocked-members');
       } catch {}
       return { ok: true as const };
     } catch {
